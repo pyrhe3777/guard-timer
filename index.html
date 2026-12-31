@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8">
+<title>טיימר שמירות</title>
+<meta name="claude:search" content="A Hebrew guard-duty timer. Pick a name to see a live countdown to that person's next 4-hour shift, save the shifts with reminders to a phone calendar, and switch to a second screen listing every shift by day. The whole screen takes the chosen person's colour. Also: guard schedule, shift countdown, לוח שמירות.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--c:#26374f;--d:#1b2839}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:var(--c);color:#fff;font:17px/1.5 Rubik,Arial,sans-serif;overflow-x:clip}
+main{max-width:620px;margin:auto;padding:20px 16px 48px}
+h1{font-size:22px;margin:0 0 14px;line-height:1.2}
+button,select,a.btn{font:500 17px Rubik,Arial,sans-serif;min-height:48px;border-radius:12px;border:0;cursor:pointer}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+[hidden]{display:none!important}
+.seg{display:flex;gap:6px;background:var(--d);padding:6px;border-radius:16px;margin-bottom:12px}
+.seg button{flex:1;background:none;color:#fff}
+.seg button[aria-pressed=true]{background:#fff;color:var(--d);font-weight:700}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body><main>
+<h1>טיימר שמירות</h1>
+<div class="seg" id="tabs"><button id="tab-timer" data-v="timer">הטיימר שלי</button><button id="tab-all" data-v="all">כל השמירות</button></div>
+
+<style>
+#clock{text-align:center;padding:34px 0 26px}
+#clock p{margin:0}
+#state{font-size:22px;font-weight:500}
+#num{direction:ltr;font-weight:700;font-size:clamp(58px,19vw,118px);line-height:1.15;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+#when{font-size:22px;font-weight:700}
+#extra{margin-top:8px!important}
+.bar{height:10px;background:var(--d);border-radius:9px;overflow:hidden;margin:22px 0 0}.bar i{display:block;height:100%;background:#fff}
+#save{background:var(--d);border-radius:20px;padding:18px}
+#save h2{font-size:20px;margin:0 0 4px}#save p{margin:0 0 14px}
+#save label{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+#save select{background:#fff;color:#111;padding:0 12px}
+#save button,a.btn{display:flex;align-items:center;justify-content:center;width:100%;margin-top:8px;text-decoration:none;text-align:center;padding:8px}
+#next{background:#fff;color:#111}#every,a.btn{background:none;color:#fff;border:2px solid #fff}
+#msg{margin:12px 0 0!important}#msg:empty{display:none}
+</style>
+<section id="v-timer">
+<div class="seg" id="who" aria-label="בחירת שומר"></div>
+<div id="clock"><p id="state"></p><div id="num"></div><p id="when"></p><p id="extra"></p><div class="bar"><i id="prog"></i></div></div>
+<div id="save" hidden>
+<h2>הורדה לטלפון</h2><p>השמירה נכנסת ליומן עם תזכורת לפני ההתחלה.</p>
+<label for="lead">להזכיר לי לפני<select id="lead"><option value="10">10 דקות</option><option value="15" selected>15 דקות</option><option value="30">30 דקות</option><option value="60">שעה</option></select></label>
+<button id="next">הורדת השמירה הקרובה</button><button id="every"></button>
+<a class="btn" id="gcal" target="_blank" rel="noopener">הוספה ליומן Google</a>
+<p id="msg" role="status"></p>
+</div>
+</section>
+
+<style>
+#v-all label{display:flex;gap:10px;align-items:center;min-height:48px}#mine{width:22px;height:22px}
+.day{background:var(--d);border-radius:18px;padding:12px;margin-bottom:14px}
+.day h2{display:flex;justify-content:space-between;font-size:20px;margin:2px 6px 10px}
+.row{display:flex;justify-content:space-between;align-items:center;padding:11px 14px;border-radius:10px;margin-top:6px;font-weight:700;color:#14202f}
+.row bdi{font-variant-numeric:tabular-nums}
+.past{opacity:.5}.now{outline:3px solid #fff;outline-offset:1px}
+.none{margin:4px 6px}
+</style>
+<section id="v-all" hidden><label id="mineL"><input type="checkbox" id="mine"><span id="mineT"></span></label><div id="days"></div></section>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i);
+// [name, screen colour, darker panel, row colour in the list]
+const P=[['יואבי','#1d56ab','#143f80','#cfe3ff'],['אורן','#7a2a8c','#5a1c69','#efd6f9'],['רותם','#17683f','#0f4c2d','#cdf0da']];
+const H=36e5,T0=Date.UTC(2026,11,31,14),DN=['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
+// 31.12.2026 16:00 Israel winter time (UTC+2); 42 shifts of 4 hours, order moves by one each day
+const S=Array.from({length:42},(_,k)=>({k,p:(Math.floor(k/6)+k%6)%3,a:T0+k*4*H,b:T0+(k+1)*4*H}));
+const loc=t=>new Date(t+2*H),two=n=>String(n).padStart(2,'0');
+const hm=t=>two(loc(t).getUTCHours())+':00',dayN=t=>Math.floor((t+2*H)/864e5);
+const date=t=>loc(t).getUTCDate()+'.'+(loc(t).getUTCMonth()+1);
+const range=s=>'<bdi dir="ltr">'+hm(s.a)+'–'+hm(s.b)+'</bdi>';
+const day=t=>{const d=dayN(t)-dayN(Date.now());return (d===0?'היום':d===1?'מחר':'יום '+DN[loc(t).getUTCDay()])+' '+date(t)};
+const load=(k)=>{try{return localStorage.getItem(k)}catch{return null}},store=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
+let me=load('guard-me');me=me!==null&&P[+me]?+me:null;
+if(load('guard-lead'))$('lead').value=load('guard-lead');if(!$('lead').value)$('lead').value='15';
+let dl=null,listKey='';
+
+function next(){const n=Date.now();return S.find(s=>s.p===me&&s.a>n)}
+function tick(){
+  const n=Date.now(),cur=S.find(s=>s.a<=n&&n<s.b);
+  let to,from,st,wh,ex='';
+  if(me===null){
+    if(cur){st='עכשיו בשמירה: '+P[cur.p][0];to=cur.b;from=cur.a;wh='עד '+hm(cur.b);ex='בחר שם למעלה כדי לראות את הטיימר שלך'}
+    else if(n<T0){st='השמירות מתחילות בעוד';to=T0;from=n;wh=day(T0)+', '+hm(T0)}
+  }else{
+    const nx=next();
+    if(cur&&cur.p===me){st='אתה בשמירה עכשיו, נשארו';to=cur.b;from=cur.a;wh=range(cur);ex=nx?'השמירה הבאה: '+day(nx.a)+', '+range(nx):'זו השמירה האחרונה שלך'}
+    else if(nx){const pv=S.filter(s=>s.p===me&&s.b<=n).pop();st='השמירה הקרובה בעוד';to=nx.a;from=pv?pv.b:T0-4*H;wh=day(nx.a)+', '+range(nx);ex=cur?'עכשיו בשמירה: '+P[cur.p][0]:''}
+    $('save').hidden=!nx;
+    if(nx){const z=t=>new Date(t).toISOString().replace(/[-:]|\.000/g,'');
+      $('gcal').href='https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent('שמירה - '+P[me][0])+'&dates='+z(nx.a)+'/'+z(nx.b);
+      const c=S.filter(s=>s.p===me&&s.a>n).length;$('every').textContent='הורדת כל השמירות שנותרו ('+c+')';}
+  }
+  if(to===undefined){$('state').textContent=me===null?'':P[me][0];$('num').textContent='סיימת!';$('num').dir='rtl';$('when').textContent='אין יותר שמירות בלוח הזה';$('extra').textContent='';$('prog').style.width='100%'}
+  else{const s=Math.max(0,Math.ceil((to-n)/1000));
+    $('state').textContent=st;$('num').textContent=two(Math.floor(s/3600))+':'+two(Math.floor(s/60)%60)+':'+two(s%60);
+    $('when').innerHTML=wh;$('extra').innerHTML=ex;$('prog').style.width=Math.min(100,Math.max(0,(n-from)/(to-from)*100))+'%'}
+  const key=[cur?cur.k:n<T0?-1:99,me,$('mine').checked].join();if(key!==listKey){listKey=key;list(n)}
+}
+function list(n){
+  $('mineL').hidden=me===null;if(me!==null)$('mineT').textContent='להציג רק את '+P[me][0];
+  const only=me!==null&&$('mine').checked,g={};
+  S.forEach(s=>(g[dayN(s.a)]??=[]).push(s));
+  $('days').innerHTML=Object.values(g).map(L=>{const R=L.filter(s=>!only||s.p===me);
+    return '<div class="day"><h2><span>'+DN[loc(L[0].a).getUTCDay()]+'</span><span>'+date(L[0].a)+'</span></h2>'+(R.map(s=>{const now=s.a<=n&&n<s.b;
+      return '<div class="row'+(now?' now':s.b<=n?' past':'')+'" style="background:'+P[s.p][3]+'">'+range(s)+'<span>'+P[s.p][0]+(now?' · עכשיו':'')+'</span></div>'}).join('')||'<p class="none">אין שמירות ביום הזה</p>')+'</div>'}).join('');
+}
+function paint(){
+  $('who').innerHTML=P.map((p,i)=>'<button id="p'+i+'" data-i="'+i+'" aria-pressed="'+(i===me)+'">'+p[0]+'</button>').join('');
+  const r=document.documentElement.style;if(me!==null){r.setProperty('--c',P[me][1]);r.setProperty('--d',P[me][2])}
+  tick();
+}
+function view(){const all=location.hash==='#all';$('v-all').hidden=!all;$('v-timer').hidden=all;
+  $('tab-all').setAttribute('aria-pressed',all);$('tab-timer').setAttribute('aria-pressed',!all)}
+function ics(L){
+  const z=t=>new Date(t).toISOString().replace(/[-:]|\.000/g,''),m=$('lead').value;
+  return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//guard-timer//HE','CALSCALE:GREGORIAN',...L.flatMap(s=>['BEGIN:VEVENT','UID:guard-2027w1-'+s.k+'@guard-timer','DTSTAMP:'+z(Math.floor(Date.now()/1000)*1000),'DTSTART:'+z(s.a),'DTEND:'+z(s.b),'SUMMARY:שמירה - '+P[s.p][0],'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:השמירה מתחילה בקרוב','TRIGGER:-PT'+m+'M','END:VALARM','END:VEVENT']),'END:VCALENDAR',''].join('\r\n');
+}
+async function save(L,name){
+  if(!window.claude){ // standalone page: ordinary browser download
+    const u=URL.createObjectURL(new Blob([ics(L)],{type:'text/calendar'})),l=document.createElement('a');
+    l.href=u;l.download=name;document.body.append(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),6e4);
+    $('msg').textContent='הקובץ ירד. פתח אותו בטלפון ואשר את ההוספה ליומן.';return}
+  if(!dl){$('msg').textContent='ההורדה לא זמינה כאן. אפשר להשתמש בכפתור יומן Google.';return}
+  try{await dl.save({filename:name,data:ics(L)});$('msg').textContent='הקובץ מוכן. פתח אותו בטלפון ואשר את ההוספה ליומן.'}
+  catch(e){$('msg').textContent=e&&e.code==='declined'?'ההורדה בוטלה.':e&&e.code==='rate_limited'?'יש כבר בקשת הורדה פתוחה. נסה שוב בעוד רגע.':'ההורדה לא הצליחה כאן. אפשר להשתמש בכפתור יומן Google.'}
+}
+$('who').onclick=e=>{const b=e.target.closest('button');if(!b)return;me=+b.dataset.i;store('guard-me',me);$('msg').textContent='';paint();$('p'+me).focus()};
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(b){location.hash=b.dataset.v;view();scrollTo(0,0)}};
+$('mine').onchange=tick;$('lead').onchange=()=>store('guard-lead',$('lead').value);
+$('next').onclick=()=>{const s=next();if(s)save([s],'next-shift.ics')};
+$('every').onclick=()=>save(S.filter(s=>s.p===me&&s.a>Date.now()),'my-shifts.ics');
+addEventListener('hashchange',view);addEventListener('visibilitychange',tick);
+view();paint();setInterval(tick,1000);
+if(window.claude?.use)claude.use('downloads').then(d=>{dl=d},()=>{});
+}
+</script></body></html>
