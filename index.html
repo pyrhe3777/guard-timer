@@ -19,7 +19,7 @@ button,select,a.btn{font:500 17px Rubik,Arial,sans-serif;min-height:48px;border-
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body><main>
 <h1>טיימר שמירות</h1>
-<div class="seg" id="tabs"><button id="tab-timer" data-v="timer">הטיימר שלי</button><button id="tab-all" data-v="all">כל השמירות</button></div>
+<div class="seg" id="tabs"><button id="tab-timer" data-v="timer">הטיימר שלי</button><button id="tab-all" data-v="all">כל השמירות</button><button id="tab-nohal" data-v="nohal">נוהל</button></div>
 
 <style>
 #clock{text-align:center;padding:34px 0 26px}
@@ -59,6 +59,12 @@ button,select,a.btn{font:500 17px Rubik,Arial,sans-serif;min-height:48px;border-
 .none{margin:4px 6px}
 </style>
 <section id="v-all" hidden><label id="mineL"><input type="checkbox" id="mine"><span id="mineT"></span></label><div id="days"></div></section>
+
+<style>
+#v-nohal{background:var(--d);border-radius:20px;padding:4px 18px 18px}
+#v-nohal h2{font-size:22px;margin:24px 0 6px}#v-nohal h3{font-size:18px;margin:16px 0 2px}#v-nohal p{margin:0 0 8px}#v-nohal a{color:#fff}
+</style>
+<section id="v-nohal" hidden><p>טוען את הנוהל…</p></section>
 </main>
 <script>
 {
@@ -113,8 +119,18 @@ function paint(){
   const r=document.documentElement.style;if(me!==null){r.setProperty('--c',P[me][1]);r.setProperty('--d',P[me][2])}
   tick();
 }
-function view(){const all=location.hash==='#all';$('v-all').hidden=!all;$('v-timer').hidden=all;
-  $('tab-all').setAttribute('aria-pressed',all);$('tab-timer').setAttribute('aria-pressed',!all)}
+function view(){
+  const v={'#all':'all','#nohal':'nohal'}[location.hash]||'timer';
+  for(const k of ['timer','all','nohal']){$('v-'+k).hidden=k!==v;$('tab-'+k).setAttribute('aria-pressed',k===v)}
+  if(v==='nohal')proc();
+}
+let got=false;
+async function proc(){ // the text lives in nohal.html only
+  if(got)return;got=true;
+  try{const q=await fetch('nohal.html');if(!q.ok)throw 0;
+    $('v-nohal').replaceChildren(...new DOMParser().parseFromString(await q.text(),'text/html').querySelector('main').children)}
+  catch{got=false;$('v-nohal').innerHTML='<p>הנוהל לא נטען. <a href="nohal.html">לפתיחה בדף נפרד</a></p>'}
+}
 function ics(L){
   const z=t=>new Date(t).toISOString().replace(/[-:]|\.000/g,''),m=$('lead').value;
   return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//guard-timer//HE','CALSCALE:GREGORIAN',...L.flatMap(s=>['BEGIN:VEVENT','UID:guard-2027w1-'+s.k+'@guard-timer','DTSTAMP:'+z(Math.floor(Date.now()/1000)*1000),'DTSTART:'+z(s.a),'DTEND:'+z(s.b),'SUMMARY:שמירה - '+P[s.p][0],'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:השמירה מתחילה בקרוב','TRIGGER:-PT'+m+'M','END:VALARM','END:VEVENT']),'END:VCALENDAR',''].join('\r\n');
